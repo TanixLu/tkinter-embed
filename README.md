@@ -1,6 +1,6 @@
 # tkinter-embed
 
-**Install Tkinter for Embedded Python**
+**Install Tkinter for Windows Embedded Python (AMD64)**
 
 ## Installation
 
@@ -12,10 +12,9 @@
    python.exe get-pip.py --target your_embed_folder
    ```
 
-2. In your embedded Python folder, install Setuptools and `tkinter-embed`:
+2. In your embedded Python folder, install `tkinter-embed`:
 
    ```cmd
-   .\python.exe pip.pyz install setuptools --target .
    .\python.exe pip.pyz install tkinter-embed --target .
    ```
 
@@ -23,31 +22,37 @@
 
 Download the `data.zip` file for your Python version, then copy all contents of the `cpxxx` directory into your embedded Python folder. Do not copy the `cpxxx` directory itself.
 
-## Build Package
+## Build Packages
+
+Build wheels for all supported Python versions:
+
 ```cmd
-python -m build --sdist
+python build_wheels.py
 ```
 
-With uv:
+Build specific versions or set a custom patch version:
 
 ```cmd
-uv run --with build python -m build --sdist
+python build_wheels.py 3.13 3.14
+python build_wheels.py 3.14 --patch 1
 ```
 
 ## Test Installation
+
 ```cmd
-pip install -v --target embed .\dist\tkinter_embed-1.0.0.tar.gz
+pip install -v --target embed .\dist\tkinter_embed-3.13.0-cp313-cp313-win_amd64.whl
 ```
 
 ## Publish to PyPI
+
 ```cmd
-python -m twine upload dist/*
+python -m twine upload dist/*.whl
 ```
 
 With uv:
 
 ```cmd
-uv run --with twine python -m twine upload dist/*
+uv run --with twine python -m twine upload dist/*.whl
 ```
 
 ## License
