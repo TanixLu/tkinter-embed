@@ -42,25 +42,33 @@ Build wheels for all supported Python versions (downloads and caches official `t
 python build.py build
 ```
 
-Build specific versions or set a custom patch version:
+Build specific versions, set a patch version, or build from `.cache/` offline:
 
 ```cmd
 python build.py build 3.13 3.14
 python build.py build --patch 2
+python build.py build --offline --patch 2
 ```
 
 ### Test Installation
 
 ```cmd
-pip install -v --target embed .\dist\tkinter_embed-3.13.1-cp313-cp313-win_amd64.whl
+pip install -v --python-version 3.13 --only-binary=:all: --target embed .\dist\tkinter_embed-3.13.2-cp313-cp313-win_amd64.whl
 ```
 
 ### Publish to PyPI
 
-Verifies git is clean and pushed, automatically rebuilds any missing or outdated wheels, and publishes:
+Verifies git is clean and pushed, rebuilds fresh wheels in `dist/`, and publishes:
 
 ```cmd
 python build.py publish --patch 2 --tool twine --token <YOUR_TOKEN>
+python build.py publish --patch 2 --tool twine --dry-run
+```
+
+If `TWINE_PASSWORD` is set in your environment:
+
+```cmd
+python build.py publish --patch 2 --tool twine
 ```
 
 ## Build & Publish (uv)
@@ -73,23 +81,25 @@ Build wheels for all supported Python versions:
 uv run build.py build
 ```
 
-Build specific versions or set a custom patch version:
+Build specific versions, set a patch version, or build from `.cache/` offline:
 
 ```cmd
 uv run build.py build 3.13 3.14
 uv run build.py build --patch 2
+uv run build.py build --offline --patch 2
 ```
 
 ### Test Installation
 
 ```cmd
-uv pip install --python 3.13 --target embed .\dist\tkinter_embed-3.13.1-cp313-cp313-win_amd64.whl
+uv pip install --python 3.13 --target embed .\dist\tkinter_embed-3.13.2-cp313-cp313-win_amd64.whl
 ```
 
 ### Publish to PyPI
 
 ```cmd
 uv run build.py publish --patch 2 --token <YOUR_TOKEN>
+uv run build.py publish --patch 2 --dry-run
 ```
 
 If `UV_PUBLISH_TOKEN` is set in your environment:

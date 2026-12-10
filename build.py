@@ -3,14 +3,14 @@
 
 Fetches official CPython Windows AMD64 tcltk.msi packages directly from
 python.org, caches them locally under .cache/ (gitignored), builds trimmed
-win_amd64 wheels, and enforces git-clean/git-pushed + up-to-date wheel checks
-before publishing.
+win_amd64 wheels in dist/, and verifies git is clean and pushed before
+rebuilding and publishing.
 
 Usage:
     python build.py build                         # Build all supported versions (patch 0)
     python build.py build 3.13 3.14 --patch 2     # Build specific versions with patch 2
     python build.py build --offline --patch 2     # Build using cached MSIs only
-    python build.py publish --patch 2             # Verify git, auto-build if stale, publish via uv
+    python build.py publish --patch 2             # Verify git, rebuild fresh wheels, publish via uv
     python build.py publish --patch 2 --dry-run   # Verify everything without uploading
 """
 
@@ -301,10 +301,10 @@ def build_metadata(python_version: str, package_version: str, readme: str) -> by
     return "\n".join(lines).encode("utf-8")
 
 
-def build_wheel_file(py_tag: str) -> bytes:
+def build_wheel_file(py_tag: str, full_version: str) -> bytes:
     lines = [
         "Wheel-Version: 1.0",
-        "Generator: tkinter-embed build.py",
+        f"Generator: tkinter-embed build.py (CPython {full_version})",
         "Root-Is-Purelib: false",
         f"Tag: {py_tag}-{py_tag}-{PLATFORM_TAG}",
         "",
@@ -317,24 +317,6 @@ def wheel_filename(python_version: str, patch_version: int) -> str:
     py_tag = f"cp{major}{minor}"
     package_version = f"{python_version}.{patch_version}"
     return f"{NORMALIZED_DIST_NAME}-{package_version}-{py_tag}-{py_tag}-{PLATFORM_TAG}.whl"
-
-
-def is_wheel_up_to_date(
-    wheel_path: Path, python_version: str, patch_version: int, readme: str
-) -> bool:
-    """Verify wheel exists and its embedded METADATA matches current README.md."""
-    if not wheel_path.is_file():
-        return False
-    package_version = f"{python_version}.{patch_version}"
-    expected_metadata = build_metadata(python_version, package_version, readme)
-    metadata_member = f"{NORMALIZED_DIST_NAME}-{package_version}.dist-info/METADATA"
-    try:
-        with zipfile.ZipFile(wheel_path, "r") as zf:
-            if metadata_member not in zf.namelist():
-                return False
-            return zf.read(metadata_member) == expected_metadata
-    except zipfile.BadZipFile:
-        return False
 
 
 def build_wheel(
@@ -407,7 +389,9 @@ def build_wheel(
             f"{dist_info}/METADATA",
             build_metadata(python_version, package_version, readme),
         )
-        write_entry(wheel_zip, f"{dist_info}/WHEEL", build_wheel_file(py_tag))
+        write_entry(
+            wheel_zip, f"{dist_info}/WHEEL", build_wheel_file(py_tag, full_version)
+        )
         write_entry(
             wheel_zip,
             f"{dist_info}/top_level.txt",
@@ -481,7 +465,7 @@ def cmd_build(args: argparse.Namespace) -> list[Path]:
     minors = args.versions or DEFAULT_MINORS
     resolved = fetch_latest_versions(minors, offline=args.offline)
 
-    if args.clean and args.output_dir.is_dir():
+    if args.output_dir.is_dir():
         for old in args.output_dir.glob("*.whl"):
             old.unlink()
 
@@ -503,31 +487,9 @@ def cmd_publish(args: argparse.Namespace) -> None:
     if not args.allow_dirty:
         verify_git_clean_and_pushed()
 
-    minors = args.versions or DEFAULT_MINORS
-    resolved = fetch_latest_versions(minors, offline=args.offline)
-    readme = (ROOT_DIR / "README.md").read_text(encoding="utf-8")
-
-    wheels_to_publish: list[Path] = []
-    for minor in minors:
-        whl = args.output_dir / wheel_filename(minor, args.patch)
-        if not args.force_rebuild and is_wheel_up_to_date(whl, minor, args.patch, readme):
-            print(f"Up-to-date: {whl.name}")
-        else:
-            reason = "missing" if not whl.is_file() else "stale (README/metadata changed)"
-            if args.force_rebuild:
-                reason = "forced rebuild"
-            print(f"Rebuilding {whl.name} ({reason}) ...")
-            whl = build_wheel(
-                python_version=minor,
-                full_version=resolved[minor],
-                patch_version=args.patch,
-                output_dir=args.output_dir,
-                trim=not args.no_trim,
-                offline=args.offline,
-            )
-        wheels_to_publish.append(whl)
-
+    wheels_to_publish = cmd_build(args)
     wheel_args = [str(w) for w in wheels_to_publish]
+
     if args.tool == "uv":
         cmd = ["uv", "publish"]
         if args.token:
@@ -535,9 +497,14 @@ def cmd_publish(args: argparse.Namespace) -> None:
         cmd += wheel_args
     else:
         cmd = [sys.executable, "-m", "twine", "upload"]
-        token = args.token or os.environ.get("UV_PUBLISH_TOKEN")
+        token = (
+            args.token
+            or os.environ.get("TWINE_PASSWORD")
+            or os.environ.get("UV_PUBLISH_TOKEN")
+        )
         if token:
-            cmd += ["-u", "__token__", "-p", token]
+            username = os.environ.get("TWINE_USERNAME", "__token__")
+            cmd += ["-u", username, "-p", token]
         cmd += wheel_args
 
     display_cmd = [
@@ -590,17 +557,12 @@ def main() -> None:
             help="Do not strip demos/nmake/.lib non-runtime files",
         )
 
-    p_build = sub.add_parser("build", help="Download/cache official tcltk and build wheels")
+    p_build = sub.add_parser("build", help="Download/cache official tcltk and build fresh wheels")
     add_common_args(p_build)
-    p_build.add_argument(
-        "--clean",
-        action="store_true",
-        help="Remove existing .whl files in output directory before building",
-    )
 
     p_pub = sub.add_parser(
         "publish",
-        help="Verify git is clean & pushed, auto-build missing/stale wheels, and publish",
+        help="Verify git is clean & pushed, rebuild fresh wheels in dist/, and publish",
     )
     add_common_args(p_pub)
     p_pub.add_argument(
@@ -612,12 +574,7 @@ def main() -> None:
     p_pub.add_argument(
         "--token",
         default=None,
-        help="PyPI API token (defaults to UV_PUBLISH_TOKEN env var)",
-    )
-    p_pub.add_argument(
-        "--force-rebuild",
-        action="store_true",
-        help="Always rebuild wheels before publishing even if metadata matches",
+        help="PyPI API token (defaults to UV_PUBLISH_TOKEN for uv or TWINE_PASSWORD for twine)",
     )
     p_pub.add_argument(
         "--allow-dirty",
