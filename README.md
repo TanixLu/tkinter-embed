@@ -30,35 +30,37 @@
 
 ### Option 3: Manual installation
 
-Download the `data.zip` file for your Python version, then copy all contents of the `cpxxx` directory into your embedded Python folder. Do not copy the `cpxxx` directory itself.
+Download the `.whl` file for your Python version from [PyPI](https://pypi.org/project/tkinter-embed/), extract it as a `.zip` archive, and copy `_tkinter.pyd`, the `.dll` files, `tkinter/`, and the `tcl/` folder (inside `*.data/data/`) into your embedded Python folder.
 
 ## Build & Publish (Python)
 
 ### Build Packages
 
-Build wheels for all supported Python versions:
+Build wheels for all supported Python versions (downloads and caches official `tcltk.msi` under `.cache/`):
 
 ```cmd
-python build_wheels.py
+python build.py build
 ```
 
 Build specific versions or set a custom patch version:
 
 ```cmd
-python build_wheels.py 3.13 3.14
-python build_wheels.py 3.14 --patch 1
+python build.py build 3.13 3.14
+python build.py build --patch 2
 ```
 
 ### Test Installation
 
 ```cmd
-pip install -v --target embed .\dist\tkinter_embed-3.13.0-cp313-cp313-win_amd64.whl
+pip install -v --target embed .\dist\tkinter_embed-3.13.1-cp313-cp313-win_amd64.whl
 ```
 
 ### Publish to PyPI
 
+Verifies git is clean and pushed, automatically rebuilds any missing or outdated wheels, and publishes:
+
 ```cmd
-python -m twine upload -u __token__ -p <YOUR_TOKEN> dist/*.whl
+python build.py publish --patch 2 --tool twine --token <YOUR_TOKEN>
 ```
 
 ## Build & Publish (uv)
@@ -68,14 +70,14 @@ python -m twine upload -u __token__ -p <YOUR_TOKEN> dist/*.whl
 Build wheels for all supported Python versions:
 
 ```cmd
-uv run build_wheels.py
+uv run build.py build
 ```
 
 Build specific versions or set a custom patch version:
 
 ```cmd
-uv run build_wheels.py 3.13 3.14
-uv run build_wheels.py 3.14 --patch 1
+uv run build.py build 3.13 3.14
+uv run build.py build --patch 2
 ```
 
 ### Test Installation
@@ -87,7 +89,13 @@ uv pip install --python 3.13 --target embed .\dist\tkinter_embed-3.13.1-cp313-cp
 ### Publish to PyPI
 
 ```cmd
-uv publish --token <YOUR_TOKEN> dist/*.whl
+uv run build.py publish --patch 2 --token <YOUR_TOKEN>
+```
+
+If `UV_PUBLISH_TOKEN` is set in your environment:
+
+```cmd
+uv run build.py publish --patch 2
 ```
 
 ## License

@@ -1,6 +1,9 @@
 __pycache__/
 dist/
 .vscode/
-.venv/
 src*/tkinter_embed.egg-info/
 embed/
+.venv/
+.cache/
+.env
+.env.*
